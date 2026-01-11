@@ -6,7 +6,6 @@ const getAI = () => new GoogleGenAI({ apiKey: process.env.API_KEY });
 
 /**
  * BRIEFING SOUVERAIN : Extraction chirurgicale de l'ADN visuel.
- * Samuel et Gilganesh collaborent pour fixer les traits exacts des sources.
  */
 export async function coordinateTeamBriefing(project: ProjectState): Promise<{ text: string, blueprint: ProjectBlueprint }> {
   const ai = getAI();
@@ -25,8 +24,8 @@ export async function coordinateTeamBriefing(project: ProjectState): Promise<{ t
           SOURCES TEXTUELLES: ${project.sources.filter(s => s.type !== 'image').map(s => s.data).join('\n')}
           
           MISSION: Analyser les images sources pour extraire des fiches d'identité VISUELLES ABSOLUES.
-          Si une image montre un visage, décris la structure osseuse, la peau, les yeux.
-          Si c'est un lieu, décris les textures, les matériaux, l'époque exacte.
+          Décris la structure osseuse, la peau, les yeux des personnages.
+          Décris les textures et matériaux des lieux.
           Ces données serviront de 'Lois de Rendu' pour la forge.` }
       ]
     },
@@ -35,7 +34,7 @@ export async function coordinateTeamBriefing(project: ProjectState): Promise<{ t
       responseSchema: {
         type: Type.OBJECT,
         properties: {
-          summary: { type: Type.STRING, description: "Synthèse de coordination pour Gilganesh." },
+          summary: { type: Type.STRING },
           blueprint: {
             type: Type.OBJECT,
             properties: {
@@ -47,8 +46,8 @@ export async function coordinateTeamBriefing(project: ProjectState): Promise<{ t
                     id: { type: Type.STRING },
                     name: { type: Type.STRING },
                     category: { type: Type.STRING, enum: ['character', 'location', 'object'] },
-                    visualMarkers: { type: Type.STRING, description: "Description physique hyper-détaillée (physiognomie, matériaux)." },
-                    technicalConstraint: { type: Type.STRING, description: "Loi de caméra (ex: Focus sélectif, contre-plongée)." }
+                    visualMarkers: { type: Type.STRING },
+                    technicalConstraint: { type: Type.STRING }
                   },
                   required: ["id", "name", "category", "visualMarkers"]
                 }
@@ -61,7 +60,7 @@ export async function coordinateTeamBriefing(project: ProjectState): Promise<{ t
         },
         required: ["summary", "blueprint"]
       },
-      systemInstruction: "Tu es le Nexus Central d'Angélus. Ton but est le RÉALISME ABSOLU. Ne sois jamais vague. Utilise un vocabulaire de chef opérateur et de prothésiste."
+      systemInstruction: "Tu es le Nexus Central d'Angélus. Ton but est le RÉALISME ABSOLU."
     }
   });
 
@@ -86,24 +85,66 @@ export async function generateVisionImage(sequence: Sequence, ether: EtherConfig
     });
   }
 
-  const prompt = `CINEMATIC MASTERPIECE STILL. 
-    Context: ${sequence.visualPrompt}. 
-    Atmosphere: ${ether.grain}, ${ether.palette}, ${ether.airDensity}.
-    Camera: ${sequence.technical.focalLength}, ${sequence.technical.lighting}, ${sequence.technical.cameraMovement}.
-    STRICT_VISUAL_FIDELITY_RULES: ${identityContext}
-    High-fidelity textures, 8k, realistic lighting, Prestige Cinema aesthetic.`;
+  const prompt = `CINEMATIC MASTERPIECE STILL. ${sequence.visualPrompt}. Atmosphere: ${ether.grain}, ${ether.palette}, ${ether.airDensity}. Camera: ${sequence.technical.focalLength}, ${sequence.technical.lighting}, ${sequence.technical.cameraMovement}. RULES: ${identityContext}`;
   
   const response = await ai.models.generateContent({
     model: 'gemini-3-pro-image-preview',
     contents: { parts: [{ text: prompt }] },
     config: { 
-      imageConfig: { aspectRatio: "16:9", imageSize: "1K" },
-      tools: [{googleSearch: {}}]
+      imageConfig: { aspectRatio: "16:9", imageSize: "1K" }
     }
   });
   
   const part = response.candidates?.[0]?.content?.parts.find(p => p.inlineData);
   return part?.inlineData ? `data:image/png;base64,${part.inlineData.data}` : "";
+}
+
+/**
+ * FORGE TEMPORELLE (VEO 3.1) : Génération de la vidéo finale du fragment.
+ */
+export async function generateVisionVideo(sequence: Sequence, ether: EtherConfig, blueprint?: ProjectBlueprint): Promise<string> {
+  const ai = getAI(); // Ré-initialisation pour garantir l'usage de la clé la plus récente
+  
+  let identityContext = "";
+  if (blueprint && sequence.linkedIdentityIds.length > 0) {
+    const identities = blueprint.identities.filter(id => sequence.linkedIdentityIds.includes(id.id));
+    identities.forEach(id => {
+      identityContext += ` Locked identity: ${id.name} (${id.visualMarkers}).`;
+    });
+  }
+
+  const prompt = `Cinematic video sequence. ${sequence.visualPrompt}. ${identityContext} Atmosphere: ${ether.palette}. Ultra-realistic, 4k detail.`;
+
+  const videoConfig: any = {
+    numberOfVideos: 1,
+    resolution: '720p',
+    aspectRatio: '16:9'
+  };
+
+  let operation = await ai.models.generateVideos({
+    model: 'veo-3.1-fast-generate-preview',
+    prompt: prompt,
+    // Si une image existe déjà pour cette séquence, on l'utilise comme frame de départ
+    image: sequence.assets.image ? {
+      imageBytes: sequence.assets.image.split(',')[1],
+      mimeType: 'image/png'
+    } : undefined,
+    config: videoConfig
+  });
+
+  // Polling de l'opération
+  while (!operation.done) {
+    await new Promise(resolve => setTimeout(resolve, 10000));
+    operation = await ai.operations.getVideosOperation({ operation: operation });
+  }
+
+  const downloadLink = operation.response?.generatedVideos?.[0]?.video?.uri;
+  if (!downloadLink) throw new Error("Échec de la génération vidéo.");
+
+  // Récupération des bytes MP4 avec la clé API
+  const videoResp = await fetch(`${downloadLink}&key=${process.env.API_KEY}`);
+  const blob = await videoResp.blob();
+  return URL.createObjectURL(blob);
 }
 
 /**
@@ -115,10 +156,7 @@ export async function analyzeAndFragment(script: string, ether: EtherConfig, blu
   
   const response = await ai.models.generateContent({
     model: 'gemini-3-pro-preview',
-    contents: `FRAGMENTATION AXE DE TRANSFERT.
-      Identités Scellées: ${bpContext}.
-      Script: ${script}.
-      Diviser en fragments narratifs. Chaque fragment DOIT lister les IDs d'identités du blueprint présentes.`,
+    contents: `FRAGMENTATION AXE DE TRANSFERT. Identités Scellées: ${bpContext}. Script: ${script}. Diviser en fragments narratifs.`,
     config: {
       responseMimeType: "application/json",
       responseSchema: {
@@ -201,8 +239,7 @@ export function createGilganeshChat(scriptContext: string, blueprint?: ProjectBl
   return ai.chats.create({
     model: 'gemini-3-pro-preview',
     config: {
-      systemInstruction: `Tu es GILGANESH. Ton but est de sublimer l'ADN scellé dans le blueprint : ${JSON.stringify(blueprint)}.
-      Toute suggestion doit être fidèle aux traits physiques et contextuels des sources.`
+      systemInstruction: `Tu es GILGANESH. Ton but est de sublimer l'ADN scellé dans le blueprint.`
     }
   });
 }
