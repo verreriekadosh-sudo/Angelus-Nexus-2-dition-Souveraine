@@ -1,0 +1,9 @@
+{
+  "name": "Copy of Angélus Nexus-2 | Sovereign Edition",
+  "description": "Système de commandement cinématographique souverain. Ingestion, Analyse Samuel, Script Master et Forge Média.",
+  "requestFramePermissions": [
+    "microphone",
+    "camera",
+    "geolocation"
+  ]
+}
