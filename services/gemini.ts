@@ -203,9 +203,7 @@ export function decode(base64: string): Uint8Array {
 }
 
 export function encode(bytes: Uint8Array): string {
-  let binary = '';
-  for (let i = 0; i < bytes.byteLength; i++) binary += String.fromCharCode(bytes[i]);
-  return btoa(binary);
+  return btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join(''));
 }
 
 export async function decodeAudioData(data: Uint8Array, ctx: AudioContext, sampleRate: number, numChannels: number): Promise<AudioBuffer> {
