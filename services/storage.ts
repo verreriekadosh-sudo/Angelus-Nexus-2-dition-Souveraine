@@ -1,9 +1,8 @@
 /**
  * Apex Storage Engine (IndexedDB)
- * Pont de mémoire constant pour les assets média et l'état global du système.
+ * Pont de mémoire constant pour l'état global du système.
  */
 const DB_NAME = 'VisionAngelusApexDB_v5';
-const MEDIA_STORE = 'media_assets';
 const STATE_STORE = 'system_state';
 
 let dbInstance: IDBDatabase | null = null;
@@ -22,9 +21,6 @@ export async function initDB(): Promise<IDBDatabase> {
 
       request.onupgradeneeded = (event) => {
         const db = request.result;
-        if (!db.objectStoreNames.contains(MEDIA_STORE)) {
-          db.createObjectStore(MEDIA_STORE);
-        }
         if (!db.objectStoreNames.contains(STATE_STORE)) {
           db.createObjectStore(STATE_STORE);
         }
@@ -56,34 +52,6 @@ export async function initDB(): Promise<IDBDatabase> {
 // Fallback en mémoire si IndexedDB échoue
 const memoryState: Record<string, any> = {};
 
-export async function saveMedia(id: string, blob: Blob | Uint8Array) {
-  try {
-    const db = await initDB();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(MEDIA_STORE, 'readwrite');
-      tx.objectStore(MEDIA_STORE).put(blob, id);
-      tx.oncomplete = () => resolve(true);
-      tx.onerror = () => reject(tx.error);
-    });
-  } catch (e) {
-    console.error("Storage Error (Media):", e);
-  }
-}
-
-export async function getMedia(id: string): Promise<Blob | Uint8Array | null> {
-  try {
-    const db = await initDB();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(MEDIA_STORE, 'readonly');
-      const request = tx.objectStore(MEDIA_STORE).get(id);
-      request.onsuccess = () => resolve(request.result || null);
-      request.onerror = () => reject(request.error);
-    });
-  } catch (e) {
-    return null;
-  }
-}
-
 export async function saveSystemState(key: string, data: any) {
   try {
     const db = await initDB();
@@ -111,15 +79,5 @@ export async function loadSystemState(key: string): Promise<any | null> {
   } catch (e) {
     console.warn("Storage Load Error, using memory fallback:", e);
     return memoryState[key] || null;
-  }
-}
-
-export async function clearAllMedia() {
-  try {
-    const db = await initDB();
-    const tx = db.transaction(MEDIA_STORE, 'readwrite');
-    tx.objectStore(MEDIA_STORE).clear();
-  } catch (e) {
-    console.error(e);
   }
 }
