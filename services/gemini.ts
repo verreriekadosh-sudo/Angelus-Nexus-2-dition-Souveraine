@@ -142,7 +142,11 @@ export async function generateVisionVideo(sequence: Sequence, ether: EtherConfig
   if (!downloadLink) throw new Error("Échec de la génération vidéo.");
 
   // Récupération des bytes MP4 avec la clé API
-  const videoResp = await fetch(`${downloadLink}&key=${process.env.API_KEY}`);
+  const videoResp = await fetch(downloadLink, {
+    headers: {
+      "x-goog-api-key": process.env.API_KEY || ""
+    }
+  });
   const blob = await videoResp.blob();
   return URL.createObjectURL(blob);
 }
