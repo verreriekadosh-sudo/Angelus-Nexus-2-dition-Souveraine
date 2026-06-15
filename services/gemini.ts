@@ -133,8 +133,10 @@ export async function generateVisionVideo(sequence: Sequence, ether: EtherConfig
   });
 
   // Polling de l'opération
+  let delay = 2000;
   while (!operation.done) {
-    await new Promise(resolve => setTimeout(resolve, 10000));
+    await new Promise(resolve => setTimeout(resolve, delay));
+    delay = Math.min(delay * 2, 10000);
     operation = await ai.operations.getVideosOperation({ operation: operation });
   }
 
