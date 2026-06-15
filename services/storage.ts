@@ -114,12 +114,3 @@ export async function loadSystemState(key: string): Promise<any | null> {
   }
 }
 
-export async function clearAllMedia() {
-  try {
-    const db = await initDB();
-    const tx = db.transaction(MEDIA_STORE, 'readwrite');
-    tx.objectStore(MEDIA_STORE).clear();
-  } catch (e) {
-    console.error(e);
-  }
-}
